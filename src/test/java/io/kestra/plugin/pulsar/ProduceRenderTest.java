@@ -11,8 +11,11 @@ import java.util.concurrent.TimeUnit;
 
 import org.apache.pulsar.client.api.Message;
 import org.apache.pulsar.client.api.MessageId;
+import org.apache.pulsar.client.api.Producer;
+import org.apache.pulsar.client.api.ProducerBuilder;
 import org.apache.pulsar.client.api.PulsarClient;
 import org.apache.pulsar.client.api.Schema;
+import org.apache.pulsar.client.api.TypedMessageBuilder;
 import org.junit.jupiter.api.Test;
 
 import io.kestra.core.junit.annotations.KestraTest;
@@ -29,6 +32,12 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.RETURNS_SELF;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @KestraTest
 class ProduceRenderTest {
@@ -84,6 +93,59 @@ class ProduceRenderTest {
 
     private static String value(Message<byte[]> message) {
         return new String(message.getValue(), UTF_8);
+    }
+
+    @Test
+    void topicIsRenderedOnce() throws Exception {
+        var builder = runWithMockedClient(Produce.builder().topic(Property.ofExpression("{{ inputs.text }}")));
+
+        verify(builder).topic(EXPRESSION);
+    }
+
+    @Test
+    void producerNameIsRenderedOnce() throws Exception {
+        var builder = runWithMockedClient(task().producerName(Property.ofExpression("{{ inputs.text }}")));
+
+        verify(builder).producerName(EXPRESSION);
+    }
+
+    @Test
+    void encryptionKeyIsRenderedOnce() throws Exception {
+        var builder = runWithMockedClient(task().encryptionKey(Property.ofExpression("{{ inputs.text }}")));
+
+        verify(builder).defaultCryptoKeyReader(EXPRESSION);
+    }
+
+    @Test
+    void producerPropertiesAreRenderedOnce() throws Exception {
+        var builder = runWithMockedClient(
+            task().producerProperties(Property.ofExpression("{\"{{ inputs.text }}\": \"{{ inputs.text }}\"}"))
+        );
+
+        verify(builder).properties(Map.of(EXPRESSION, EXPRESSION));
+    }
+
+    private static Produce.ProduceBuilder<?, ?> task() {
+        return Produce.builder().topic(Property.ofValue("topic"));
+    }
+
+    // the producer settings are not all observable from a broker, so assert what reaches the producer builder
+    @SuppressWarnings("unchecked")
+    private ProducerBuilder<byte[]> runWithMockedClient(Produce.ProduceBuilder<?, ?> task) throws Exception {
+        ProducerBuilder<byte[]> builder = mock(ProducerBuilder.class, RETURNS_SELF);
+        Producer<byte[]> producer = mock(Producer.class);
+        var client = mock(PulsarClient.class);
+        when(client.newProducer()).thenReturn(builder);
+        when(builder.create()).thenReturn(producer);
+        when(producer.newMessage()).thenReturn(mock(TypedMessageBuilder.class));
+
+        var built = task.uri(Property.ofValue(SERVICE_URL)).from(Map.of("value", "value")).build();
+
+        try (var service = mockStatic(PulsarService.class)) {
+            service.when(() -> PulsarService.client(any(), any())).thenReturn(client);
+            built.run(runContextFactory.of(Map.of("inputs", Map.of("text", EXPRESSION))));
+        }
+        return builder;
     }
 
     // a LinkedHashMap, as `Data` returns a list starting with a `Map.of` unrendered
