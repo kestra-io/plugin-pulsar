@@ -147,10 +147,7 @@ public abstract class AbstractProducer<T> {
     }
 
     @SuppressWarnings("unchecked")
-    private CompletableFuture<MessageId> produceMessage(Map<String, Object> map) throws Exception {
-        // TypedMessageBuilder<?> message = producer.newMessage();
-        Map<String, Object> renderedMap = this.runContext.render(map);
-
+    private CompletableFuture<MessageId> produceMessage(Map<String, Object> renderedMap) throws Exception {
         TypedMessageBuilder<?> message = this.createMessageWithValue(renderedMap);
 
         if (renderedMap.containsKey("key")) {
