@@ -6,12 +6,10 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
-import java.util.AbstractMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
-import java.util.stream.Collectors;
 
 import org.apache.pulsar.client.api.*;
 
@@ -65,11 +63,11 @@ public abstract class AbstractProducer<T> {
 
         this.producerBuilder = this.getProducerBuilder(this.client);
         this.producerBuilder
-            .topic(this.runContext.render(topic))
+            .topic(topic)
             .enableBatching(true);
 
         if (producerName != null) {
-            this.producerBuilder.producerName(this.runContext.render(producerName));
+            this.producerBuilder.producerName(producerName);
         }
 
         if (accessMode != null) {
@@ -78,7 +76,7 @@ public abstract class AbstractProducer<T> {
 
         if (encryptionKey != null) {
             this.producerBuilder
-                .defaultCryptoKeyReader(EncryptionKey.url(this.runContext.render(encryptionKey)))
+                .defaultCryptoKeyReader(EncryptionKey.url(encryptionKey))
                 .addEncryptionKey("kestra");
         }
 
@@ -87,20 +85,7 @@ public abstract class AbstractProducer<T> {
         }
 
         if (producerProperties != null) {
-            this.producerBuilder.properties(
-                producerProperties
-                    .entrySet()
-                    .stream()
-                    .map(
-                        throwFunction(
-                            e -> new AbstractMap.SimpleEntry<>(
-                                this.runContext.render(e.getKey()),
-                                this.runContext.render(e.getValue())
-                            )
-                        )
-                    )
-                    .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue))
-            );
+            this.producerBuilder.properties(producerProperties);
         }
     }
 
@@ -147,10 +132,7 @@ public abstract class AbstractProducer<T> {
     }
 
     @SuppressWarnings("unchecked")
-    private CompletableFuture<MessageId> produceMessage(Map<String, Object> map) throws Exception {
-        // TypedMessageBuilder<?> message = producer.newMessage();
-        Map<String, Object> renderedMap = this.runContext.render(map);
-
+    private CompletableFuture<MessageId> produceMessage(Map<String, Object> renderedMap) throws Exception {
         TypedMessageBuilder<?> message = this.createMessageWithValue(renderedMap);
 
         if (renderedMap.containsKey("key")) {
